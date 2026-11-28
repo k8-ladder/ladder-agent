@@ -182,6 +182,13 @@ func run() error {
 		}
 		return struct{}{}, appsecrets.Create(ctx, k, req)
 	})
+	handle(protocol.MethodAppRegistryCreate, describeRegistry, func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var req protocol.AppRegistryCreate
+		if json.Unmarshal(raw, &req) != nil {
+			return nil, protocol.Errorf(protocol.CodeBadRequest, "Invalid registry secret payload")
+		}
+		return struct{}{}, appsecrets.CreateRegistry(ctx, k, req)
+	})
 	handle(protocol.MethodKubeRead, audit.Field("op", "kind", "namespace", "name", "container"), func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var req protocol.KubeReadRequest
 		if err := decode(raw, &req); err != nil {
@@ -239,6 +246,16 @@ func describeSecrets(payload json.RawMessage) string {
 		return ""
 	}
 	return fmt.Sprintf("app=%s namespace=%s name=%s keys=%d", req.App, req.Namespace, req.Name, len(req.Values))
+}
+
+// describeRegistry names an app's pull Secret and its registry, never the
+// user name or the password.
+func describeRegistry(payload json.RawMessage) string {
+	var req protocol.AppRegistryCreate
+	if json.Unmarshal(payload, &req) != nil {
+		return ""
+	}
+	return fmt.Sprintf("app=%s namespace=%s name=%s server=%s", req.App, req.Namespace, req.Name, req.Server)
 }
 
 // signaturePolicy is what an image must carry before the agent runs it

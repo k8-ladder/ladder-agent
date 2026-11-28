@@ -2,6 +2,8 @@ package appsecrets
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -101,5 +103,73 @@ func TestNamespaceOfApps(t *testing.T) {
 	}
 	if list, _ := kc.CoreV1().Secrets("billing").List(ctx, metav1.ListOptions{}); len(list.Items) != 0 {
 		t.Fatal("Secret written into a namespace Ladder did not make")
+	}
+}
+
+func registryRequest() protocol.AppRegistryCreate {
+	return protocol.AppRegistryCreate{
+		App: "shop-api", Namespace: "shop-prod", Name: "ladder-shop-api-registry-0123456789abcdef0123456789abcdef",
+		Server: "ghcr.io", Username: "acme-bot", Password: "sentinel-token",
+	}
+}
+
+func TestCreateRegistry(t *testing.T) {
+	kc := fake.NewClientset()
+	k := &kube.Clients{Kube: kc}
+	ctx, req := context.Background(), registryRequest()
+	for range 2 {
+		if err := CreateRegistry(ctx, k, req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := kc.CoreV1().Secrets(req.Namespace).Get(ctx, req.Name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Auths map[string]struct{ Username, Password, Auth string } `json:"auths"`
+	}
+	if err := json.Unmarshal(s.Data[corev1.DockerConfigJsonKey], &cfg); err != nil {
+		t.Fatal(err)
+	}
+	a := cfg.Auths["ghcr.io"]
+	if s.Type != corev1.SecretTypeDockerConfigJson || s.Immutable == nil || !*s.Immutable || a.Username != "acme-bot" ||
+		a.Password != "sentinel-token" || a.Auth != base64.StdEncoding.EncodeToString([]byte("acme-bot:sentinel-token")) {
+		t.Fatalf("Secret = %s %v", s.Type, cfg)
+	}
+	req.Password = "replacement-token"
+	if err := CreateRegistry(ctx, k, req); err == nil || strings.Contains(err.Error(), "replacement-token") {
+		t.Fatalf("immutable replacement error: %v", err)
+	}
+
+	hub := registryRequest()
+	hub.Name, hub.Server = "ladder-shop-api-registry-fedcba9876543210fedcba9876543210", "docker.io"
+	if err := CreateRegistry(ctx, k, hub); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = kc.CoreV1().Secrets(hub.Namespace).Get(ctx, hub.Name, metav1.GetOptions{})
+	if !strings.Contains(string(s.Data[corev1.DockerConfigJsonKey]), `"https://index.docker.io/v1/"`) {
+		t.Errorf("Docker Hub config = %s", s.Data[corev1.DockerConfigJsonKey])
+	}
+}
+
+func TestCreateRegistryRejects(t *testing.T) {
+	for _, alter := range []func(*protocol.AppRegistryCreate){
+		func(r *protocol.AppRegistryCreate) { r.Namespace = "kube-system" },
+		func(r *protocol.AppRegistryCreate) { r.Name = "ladder-shop-api-env-0123456789abcdef0123456789abcdef" },
+		func(r *protocol.AppRegistryCreate) { r.Server = "https://ghcr.io/v2" },
+		func(r *protocol.AppRegistryCreate) { r.Username = "a:b" },
+		func(r *protocol.AppRegistryCreate) { r.Password = "" },
+	} {
+		kc := fake.NewClientset()
+		r := registryRequest()
+		alter(&r)
+		err := CreateRegistry(context.Background(), &kube.Clients{Kube: kc}, r)
+		if err == nil || strings.Contains(err.Error(), "sentinel-token") {
+			t.Errorf("%+v: err = %v", r, err)
+		}
+		if len(kc.Actions()) != 0 {
+			t.Errorf("%+v touched the API: %v", r, kc.Actions())
+		}
 	}
 }

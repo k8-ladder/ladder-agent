@@ -101,7 +101,8 @@ After setup the agent:
   custom resource definitions, RBAC objects and Argo CD's objects. No Secrets, no `exec`, `attach`
   or `port-forward` into pods;
 - **creates** the namespaces of apps and their environment Secrets, which it cannot read back. An
-  admission policy lets it write only `Opaque` Secrets, and none in `kube-*` namespaces;
+  admission policy lets it write only `Opaque` Secrets, and the pull Secrets of apps' images
+  (`kubernetes.io/dockerconfigjson` named `ladder-<app>-registry-…`), and none in `kube-*` namespaces;
 - **in Argo CD's namespace**, manages Argo CD's Ingress and asks Argo CD to refresh. Another admission
   policy keeps it from changing anything else of Argo CD's;
 - **in its own namespace `ladder`**, keeps its state and token, and updates its own Deployment.
