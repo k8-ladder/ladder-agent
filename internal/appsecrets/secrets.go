@@ -145,6 +145,10 @@ func write(ctx context.Context, k *kube.Clients, app, namespace, name string, ty
 		}
 		return nil
 	}
+	if apierrors.IsForbidden(err) && typ == corev1.SecretTypeDockerConfigJson {
+		// The platform from before app.registry.create allows only Opaque.
+		return protocol.Errorf(protocol.CodeFailedPrecondition, "The cluster does not let the agent write pull Secrets yet: give it setup access once, with the command the Cluster page shows")
+	}
 	if err != nil {
 		return protocol.Errorf(protocol.CodeInternal, "Could not save the app secrets")
 	}
