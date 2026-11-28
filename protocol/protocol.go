@@ -52,6 +52,9 @@ const (
 	MethodAppLogs = "app.logs"
 	// MethodAppSecretsCreate creates an immutable version of an app's env secrets.
 	MethodAppSecretsCreate = "app.secrets.create"
+	// MethodAppRegistryCreate creates an immutable pull Secret for an app's
+	// image in a private registry.
+	MethodAppRegistryCreate = "app.registry.create"
 )
 
 // AppSecretsCreate never returns values. Name is ladder-<app>-env-<32 hex digits>.
@@ -60,6 +63,18 @@ type AppSecretsCreate struct {
 	Namespace string            `json:"namespace"`
 	Name      string            `json:"name"`
 	Values    map[string]string `json:"values"`
+}
+
+// AppRegistryCreate never returns the password. Name is
+// ladder-<app>-registry-<32 hex digits>; Server is the registry's host, such
+// as ghcr.io, with an optional port.
+type AppRegistryCreate struct {
+	App       string `json:"app"`
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	Server    string `json:"server"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
 }
 
 // Events from the agent to the backend.

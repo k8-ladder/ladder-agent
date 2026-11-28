@@ -154,8 +154,8 @@ spec:
     - name: without-setup-access
       expression: "!authorizer.group('rbac.authorization.k8s.io').resource('clusterrolebindings').check('create').allowed()"
   validations:
-    - expression: "object.type == 'Opaque'"
-      message: The agent writes only Opaque Secrets
+    - expression: "object.type == 'Opaque' || object.type == 'kubernetes.io/dockerconfigjson' && object.metadata.name.startsWith('ladder-') && object.metadata.name.contains('-registry-')"
+      message: The agent writes only Opaque Secrets, and the pull Secrets of apps' images
     - expression: "!request.namespace.startsWith('kube-')"
       message: The agent writes no Secret into kube-* namespaces
 ---

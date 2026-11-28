@@ -54,6 +54,7 @@ package.
 | `kube.read` | `KubeReadRequest` | `KubeReadResult`: `text` as kubectl prints it; see [Cluster reads](#cluster-reads) |
 | `app.events` | `{ app }` | `AppEvents`: the events of one app's objects; see [App events and logs](#app-events-and-logs) |
 | `app.secrets.create` | `{ app, namespace, name, values }` | `{}` after an immutable app env Secret exists; values never returned. A missing namespace is made with the label `ladder.dev/apps=true`; an existing one without it is `failed_precondition` |
+| `app.registry.create` | `{ app, namespace, name, server, username, password }` | `{}` after an immutable pull Secret for the app's image exists; the password is never returned. The namespace as for `app.secrets.create` |
 | `app.logs` | `AppLogsRequest` | `AppLogs`: the app's pods and their last lines; see [App events and logs](#app-events-and-logs) |
 
 `SetupPlan`:
@@ -177,6 +178,8 @@ change, create, delete or exec anything.
 ## App env secrets
 
 `app.secrets.create` accepts an app name (DNS label, up to 53 characters), a non-platform namespace, a Secret name `ladder-<app>-env-<32 lowercase hex digits>` and 1–256 data keys, each 1–253 characters from letters, digits, `.`, `_`, `-`. Keys plus values total at most 512 KiB. `ladder`, `argocd` and every `kube-*` namespace are refused before touching the API. This is not a generic apply/read method.
+
+`app.registry.create` takes the same app and namespace, a Secret name `ladder-<app>-registry-<32 lowercase hex digits>`, a registry host with an optional port (`ghcr.io`, `registry.gitlab.com`, `localhost:5000`; `docker.io` is written as Docker Hub's `https://index.docker.io/v1/`), a user name without `:` of up to 256 characters and a password or token of up to 8 KiB. It writes a Secret of type `kubernetes.io/dockerconfigjson` with that one registry, which the app's pods name in `imagePullSecrets`, under the same rules as below. The policy `ladder-agent-secrets` lets the agent write this type only under such a name, so an agent from before the method needs setup access once to apply the policy: the cluster page shows the command (`setup.status`, `platform.state: needs_access`).
 
 The agent creates the app namespace if missing, then an Opaque Secret with `immutable: true` and label `ladder.dev/app-secrets: <app>`, using the typed Kubernetes client. It sets no last-applied annotation or Argo tracking label. A repeated name with identical data and matching immutable metadata succeeds; a repeated name with other data returns `conflict`. Admission and API errors use fixed messages and never contain submitted values. Responses are `{}`; no listing, value read-back or automatic deletion method is provided. Old versions stay for PRs and rollback.
 
@@ -311,12 +314,13 @@ upgrade runs. A new agent resumes an interrupted setup only once it is the Deplo
 
 ## Audit
 
-The agent records `setup.apply`, `setup.retry`, `agent.upgrade`, `app.secrets.create`,
+The agent records `setup.apply`, `setup.retry`, `agent.upgrade`, `app.secrets.create`, `app.registry.create`,
 `argocd.credentials` and `kube.read` in the cluster, after serving or refusing them: an Event in its
 namespace about Deployment `ladder-agent` (reason `CloudRequest`, or `CloudRequestRefused` of type
 `Warning`), and a line in ConfigMap `ladder-audit` (key `log`, the last 500 lines):
 `2026-11-23T12:00:00Z agent.upgrade version=20261123120000: served`. Arguments are named without
-values: `app.secrets.create` gives the app, namespace, name and number of keys; `setup.apply` the
+values: `app.secrets.create` gives the app, namespace, name and number of keys; `app.registry.create` the
+app, namespace, name and registry; `setup.apply` the
 provider, repository URL and `traefik`. Recording is best effort and never fails a request.
 
 ## Refresh
