@@ -55,6 +55,10 @@ package.
 | `app.events` | `{ app }` | `AppEvents`: the events of one app's objects; see [App events and logs](#app-events-and-logs) |
 | `app.secrets.create` | `{ app, namespace, name, values }` | `{}` after an immutable app env Secret exists; values never returned. A missing namespace is made with the label `ladder.dev/apps=true`; an existing one without it is `failed_precondition` |
 | `app.registry.create` | `{ app, namespace, name, server, username, password }` | `{}` after an immutable pull Secret for the app's image exists; the password is never returned. The namespace as for `app.secrets.create` |
+| `cluster.secrets.list` | none | `{ secrets }`: the cluster secrets, their versions and keys, with no value; see [Cluster secrets](#cluster-secrets) |
+| `cluster.secrets.put` | `ClusterSecretPut` | `{}` after the version exists |
+| `cluster.secrets.delete` | `{ name }` | `{}` once no version of the secret holds a value |
+| `cluster.secrets.use` | `{ name, version, namespace }` | `{ secret }`: the name of an immutable copy of the version in the app's namespace |
 | `app.logs` | `AppLogsRequest` | `AppLogs`: the app's pods and their last lines; see [App events and logs](#app-events-and-logs) |
 
 `SetupPlan`:
@@ -184,6 +188,45 @@ change, create, delete or exec anything.
 The agent creates the app namespace if missing, then an Opaque Secret with `immutable: true` and label `ladder.dev/app-secrets: <app>`, using the typed Kubernetes client. It sets no last-applied annotation or Argo tracking label. A repeated name with identical data and matching immutable metadata succeeds; a repeated name with other data returns `conflict`. Admission and API errors use fixed messages and never contain submitted values. Responses are `{}`; no listing, value read-back or automatic deletion method is provided. Old versions stay for PRs and rollback.
 
 The cloud validates the loaded Git blob and values before calling, waits for success and then commits name/key references. An old agent answers `unknown_method`; the cloud maps it to `409 agent_outdated`. A failed Git write may leave a harmless unused version; retrying the same operation is idempotent. Hosted connections use WSS; local development uses the existing local WS connection. Secret values are transient in browser/cloud memory and are never persisted by the cloud.
+
+## Cluster secrets
+
+Secrets shared by the apps of a cluster: a login to a registry, an API token several apps
+use. Every version is a Secret `ladder-cs-<name>-<version>` of type `Opaque` in the agent's
+namespace, with labels `ladder.dev/cluster-secret: <name>`, `ladder.dev/cluster-secret-type:
+generic|registry` and `ladder.dev/cluster-secret-version: <version>`, and annotations
+`ladder.dev/set-at` and `ladder.dev/set-by`. The agent may read Secrets there. Apps use a version
+through a copy in their own namespace, since a `secretKeyRef` cannot reach another namespace, so
+charts need no change and git holds the same `{ name, key }` references as for app env secrets.
+
+- `cluster.secrets.put` takes `name` (lowercase letters, digits and `-`, up to 40 characters),
+  `type`, `version` (32 lowercase hex digits, chosen by the cloud) and `setBy` (who set it, up to
+  254 characters, for the list). A `generic` secret has `values`, with the keys and limits of
+  `app.secrets.create`; a `registry` login has `server`, `username` and `password`, with the limits
+  of `app.registry.create`, stored under the keys `server`, `username` and `password`. A name keeps
+  its type: a version of the other type is `conflict`. A repeated version with the same values
+  succeeds; with other values it is `conflict`.
+- `cluster.secrets.list` returns every secret by name and its versions oldest first, numbered from
+  1. A version gives `setAt`, `setBy` and its keys, each with `bytes` and `sha256`: the first 12
+  hex digits of the value's SHA-256, which a person can compare with `printf %s "$value" |
+  sha256sum`. A registry login gives `server` and `username`, which are not secret, and its
+  `password` as a key. No method returns a value. Only Secrets whose name matches their labels
+  count: a label on another Secret of the namespace does not make it one.
+- `cluster.secrets.use` copies a version into an app namespace under the rules of `app.secrets.create`
+  (made when missing with `ladder.dev/apps=true`; the agent's namespace, `ladder`, `argocd` and
+  `kube-*` refused) as an immutable Secret with labels `ladder.dev/cluster-secret-copy: <name>` and
+  the version: `Opaque` with the same keys, named `ladder-cs-<name>-<version>`, or for a registry
+  login the pull Secret `ladder-cs-<name>-registry-<version>` of type
+  `kubernetes.io/dockerconfigjson`, which the policy `ladder-agent-secrets` already allows, so no
+  setup access is needed. A copy that exists is this version's. A version that is gone, or never
+  was, is `failed_precondition`.
+- `cluster.secrets.delete` removes every version. The agent's Role in its namespace has no
+  `delete`, so when Kubernetes refuses the delete the agent empties the version instead: no data,
+  and the label `ladder.dev/deleted-cluster-secret` in place of `ladder.dev/cluster-secret`.
+  Copies in apps' namespaces stay, like old versions of app secrets.
+- Errors use fixed messages and never contain values. The audit trail names the secret, its type,
+  version, number of keys, registry and the namespace of a copy, never a value or a user name.
+- Agents before these methods answer `unknown_method`.
 
 ## App events and logs
 

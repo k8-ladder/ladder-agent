@@ -55,6 +55,16 @@ const (
 	// MethodAppRegistryCreate creates an immutable pull Secret for an app's
 	// image in a private registry.
 	MethodAppRegistryCreate = "app.registry.create"
+	// MethodClusterSecretsList lists the cluster's shared secrets and their
+	// versions, without a value.
+	MethodClusterSecretsList = "cluster.secrets.list"
+	// MethodClusterSecretsPut adds a version of a cluster secret.
+	MethodClusterSecretsPut = "cluster.secrets.put"
+	// MethodClusterSecretsDelete removes a cluster secret's values.
+	MethodClusterSecretsDelete = "cluster.secrets.delete"
+	// MethodClusterSecretsUse copies a version of a cluster secret into an
+	// app's namespace, for the app's references.
+	MethodClusterSecretsUse = "cluster.secrets.use"
 )
 
 // AppSecretsCreate never returns values. Name is ladder-<app>-env-<32 hex digits>.
@@ -75,6 +85,84 @@ type AppRegistryCreate struct {
 	Server    string `json:"server"`
 	Username  string `json:"username"`
 	Password  string `json:"password"`
+}
+
+// Types of cluster secrets.
+const (
+	// ClusterSecretGeneric holds keys an app reads as environment variables.
+	ClusterSecretGeneric = "generic"
+	// ClusterSecretRegistry is a login to a private image registry, which an
+	// app's pods pull with.
+	ClusterSecretRegistry = "registry"
+)
+
+// ClusterSecretsList is the answer of cluster.secrets.list: no value, only
+// what tells versions and values apart.
+type ClusterSecretsList struct {
+	Secrets []ClusterSecret `json:"secrets"`
+}
+
+// ClusterSecret is one shared secret of the cluster, by name.
+type ClusterSecret struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// Versions, oldest first. Each one stays until the secret is deleted.
+	Versions []ClusterSecretVersion `json:"versions"`
+}
+
+// ClusterSecretVersion is one set of values of a cluster secret.
+type ClusterSecretVersion struct {
+	Version string `json:"version"`
+	// Number counts the versions from 1, in the order they were added.
+	Number int                `json:"number"`
+	SetAt  time.Time          `json:"setAt"`
+	SetBy  string             `json:"setBy,omitempty"`
+	Keys   []ClusterSecretKey `json:"keys"`
+	// Server and Username of a registry login, which are not secret; its
+	// password is the key "password".
+	Server   string `json:"server,omitempty"`
+	Username string `json:"username,omitempty"`
+}
+
+// ClusterSecretKey describes a value without it: its length and the first 12
+// hexadecimal digits of its SHA-256.
+type ClusterSecretKey struct {
+	Key    string `json:"key"`
+	Bytes  int    `json:"bytes"`
+	SHA256 string `json:"sha256"`
+}
+
+// ClusterSecretPut adds version Version (32 hex digits, chosen by the cloud)
+// of the cluster secret Name. A generic secret has Values; a registry login
+// has Server, Username and Password.
+type ClusterSecretPut struct {
+	Name     string            `json:"name"`
+	Type     string            `json:"type"`
+	Version  string            `json:"version"`
+	SetBy    string            `json:"setBy,omitempty"`
+	Values   map[string]string `json:"values,omitempty"`
+	Server   string            `json:"server,omitempty"`
+	Username string            `json:"username,omitempty"`
+	Password string            `json:"password,omitempty"`
+}
+
+// ClusterSecretDelete removes every version of a cluster secret.
+type ClusterSecretDelete struct {
+	Name string `json:"name"`
+}
+
+// ClusterSecretUse copies a version of a cluster secret into an app's
+// namespace.
+type ClusterSecretUse struct {
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Namespace string `json:"namespace"`
+}
+
+// ClusterSecretUsed names the copy: ladder-cs-<name>-<version> for a generic
+// secret, ladder-cs-<name>-registry-<version> for a registry login.
+type ClusterSecretUsed struct {
+	Secret string `json:"secret"`
 }
 
 // Events from the agent to the backend.
