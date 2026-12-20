@@ -49,6 +49,9 @@ repository.
   assistant, as `kubectl get` would show them. It never shows the values of Secrets.
 - **Stores app secrets.** Writes the environment secrets you enter in Ladder straight into the
   cluster, once. It cannot read them back, and git holds only a reference to them.
+- **Shares secrets between apps.** Keeps the cluster secrets you set in Ladder in its namespace
+  `ladder` and copies a version into an app's namespace when the app uses it. Ladder sees only
+  each value's length and the start of its SHA-256.
 - **Updates itself.** When you press **Update** in Ladder, to a new release signed by this
   repository's release workflow.
 
@@ -105,7 +108,8 @@ After setup the agent:
   (`kubernetes.io/dockerconfigjson` named `ladder-<app>-registry-…`), and none in `kube-*` namespaces;
 - **in Argo CD's namespace**, manages Argo CD's Ingress and asks Argo CD to refresh. Another admission
   policy keeps it from changing anything else of Argo CD's;
-- **in its own namespace `ladder`**, keeps its state and token, and updates its own Deployment.
+- **in its own namespace `ladder`**, keeps its state, its token and the cluster secrets, and updates
+  its own Deployment. It cannot delete Secrets there: deleting a cluster secret empties its versions.
 
 The exact rules are in [`internal/platform/files/agent.yaml`](internal/platform/files/agent.yaml).
 See them in your cluster with:

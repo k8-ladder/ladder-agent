@@ -17,6 +17,8 @@ touches Kubernetes:
 - **Argo CD sign-in:** the password of Argo CD's read-only account `ladder`, on request; the admin
   password stays in the cluster;
 - **app secrets:** env Secrets of apps, written once and never read back;
+- **cluster secrets:** shared secrets in the agent's namespace, listed without values and copied
+  into an app's namespace when an app uses one;
 - **cluster reads for the assistant:** `kube.read` lists objects as `kubectl get` does, prints one
   as YAML, and reads events and pod logs. It never changes anything, and hides the values of
   Secrets;
@@ -41,7 +43,7 @@ people who run the cluster turned off. The cloud imports the wire types from `pr
 | `internal/platform` | the platform from the agent's image: Argo CD's values, the projects, the Applications of Argo CD, Traefik, cert-manager and Metrics Server, the ApplicationSet of apps, the deployer apps sync as and the policies for apps' namespaces; the agent's own rights after setup (`files/agent.yaml`); Argo CD's sslip.io host |
 | `internal/argo` | Application watcher |
 | `internal/inspect` | `kube.read`: objects, events and logs for the assistant |
-| `internal/appsecrets` | app env Secrets, written without reading values back |
+| `internal/appsecrets` | app env Secrets, written without reading values back, and cluster secrets |
 | `internal/audit` | the record in the cluster of what the cloud asked for (ConfigMap `ladder-audit` and Events) |
 | `internal/setup` | setup engine, steps, state |
 | `internal/upgrade` | moves the agent's Deployment to another version and watches the rollout |

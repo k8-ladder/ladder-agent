@@ -189,6 +189,30 @@ func run() error {
 		}
 		return struct{}{}, appsecrets.CreateRegistry(ctx, k, req)
 	})
+	be.Handle(protocol.MethodClusterSecretsList, func(ctx context.Context, _ json.RawMessage) (any, error) {
+		return appsecrets.ListCluster(ctx, k, cfg.Namespace)
+	})
+	handle(protocol.MethodClusterSecretsPut, describeClusterSecret, func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var req protocol.ClusterSecretPut
+		if json.Unmarshal(raw, &req) != nil {
+			return nil, protocol.Errorf(protocol.CodeBadRequest, "Invalid cluster secret payload")
+		}
+		return struct{}{}, appsecrets.PutCluster(ctx, k, cfg.Namespace, req)
+	})
+	handle(protocol.MethodClusterSecretsDelete, audit.Field("name"), func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var req protocol.ClusterSecretDelete
+		if json.Unmarshal(raw, &req) != nil {
+			return nil, protocol.Errorf(protocol.CodeBadRequest, "Invalid cluster secret payload")
+		}
+		return struct{}{}, appsecrets.DeleteCluster(ctx, k, cfg.Namespace, req)
+	})
+	handle(protocol.MethodClusterSecretsUse, audit.Field("name", "version", "namespace"), func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var req protocol.ClusterSecretUse
+		if json.Unmarshal(raw, &req) != nil {
+			return nil, protocol.Errorf(protocol.CodeBadRequest, "Invalid cluster secret payload")
+		}
+		return appsecrets.UseCluster(ctx, k, cfg.Namespace, req)
+	})
 	handle(protocol.MethodKubeRead, audit.Field("op", "kind", "namespace", "name", "container"), func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var req protocol.KubeReadRequest
 		if err := decode(raw, &req); err != nil {
@@ -256,6 +280,19 @@ func describeRegistry(payload json.RawMessage) string {
 		return ""
 	}
 	return fmt.Sprintf("app=%s namespace=%s name=%s server=%s", req.App, req.Namespace, req.Name, req.Server)
+}
+
+// describeClusterSecret names a version of a cluster secret, its keys and
+// registry, never a value or a user name.
+func describeClusterSecret(payload json.RawMessage) string {
+	var req protocol.ClusterSecretPut
+	if json.Unmarshal(payload, &req) != nil {
+		return ""
+	}
+	if req.Type == protocol.ClusterSecretRegistry {
+		return fmt.Sprintf("name=%s type=%s version=%s server=%s", req.Name, req.Type, req.Version, req.Server)
+	}
+	return fmt.Sprintf("name=%s type=%s version=%s keys=%d", req.Name, req.Type, req.Version, len(req.Values))
 }
 
 // signaturePolicy is what an image must carry before the agent runs it
